@@ -22,6 +22,7 @@ import {
 } from '@/lib/firestore-query';
 import { canReachNetwork, isBrowserOnline, withTimeout } from '@/lib/network';
 import { flushOfflineSync } from '@/lib/firebase-offline-sync';
+import { recordSyncHistory } from '@/lib/sync-history';
 
 /**
  * Handler for manual refresh.
@@ -35,6 +36,12 @@ export type RequestRefreshOptions = {
    * Manual button uses silent: false (default) as fallback UX.
    */
   silent?: boolean;
+  /** Zona/colección que originó el cambio (señal CF); queda en el historial del header */
+  collection?: string;
+  /** Tipo de cambio de la señal (create/update/delete) */
+  changeType?: string;
+  /** Documento afectado por el cambio */
+  docId?: string;
 };
 
 /** How the last successful sync was triggered */
@@ -323,6 +330,13 @@ export function RefreshProvider({ children }: { children: ReactNode }) {
       if (barrioOrg) {
         writeStoredLastSync(barrioOrg, now, source);
       }
+      recordSyncHistory(barrioOrg, {
+        at: now.getTime(),
+        source,
+        collection: options?.collection,
+        changeType: options?.changeType,
+        docId: options?.docId,
+      });
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(

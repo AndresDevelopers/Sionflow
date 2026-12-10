@@ -400,7 +400,6 @@ export default function CouncilPage() {
 
   // Pagination state — one page number per section, reset on every data fetch
   const [pages, setPages] = useState({
-    annotations: 1,
     servicesWeek: 1,
     servicesFuture: 1,
     urgentMembers: 1,
@@ -414,7 +413,6 @@ export default function CouncilPage() {
   });
 
   const resetPages = () => setPages({
-    annotations: 1,
     servicesWeek: 1,
     servicesFuture: 1,
     urgentMembers: 1,
@@ -785,7 +783,6 @@ export default function CouncilPage() {
   const futureServices = services.filter(s => s.date.toDate() > sevenDaysFromNow);
 
   // Paginated items — limit 4 per section
-  const paginatedAnnotations = getPaginatedItems(annotations, pages.annotations, PAGE_SIZE);
   const paginatedServicesWeek = getPaginatedItems(servicesIn7Days, pages.servicesWeek, PAGE_SIZE);
   const paginatedServicesFuture = getPaginatedItems(futureServices, pages.servicesFuture, PAGE_SIZE);
   const paginatedUrgentMembers = getPaginatedItems(urgentMembers, pages.urgentMembers, PAGE_SIZE);
@@ -806,7 +803,7 @@ export default function CouncilPage() {
             title={t("council.voiceAnnotations.title")}
             description={t("council.voiceAnnotations.description")}
             source="council"
-            annotations={paginatedAnnotations.items}
+            annotations={annotations}
             isLoading={loading}
             onAnnotationAdded={fetchAllData}
             onAnnotationToggled={fetchAllData}
@@ -814,12 +811,6 @@ export default function CouncilPage() {
             onResolveAnnotation={handleResolveAnnotation}
             onDeleteAnnotation={handleDeleteAnnotation}
             currentUserId={user?.uid}
-          />
-          <PaginationControls
-            currentPage={pages.annotations}
-            totalPages={paginatedAnnotations.totalPages}
-            onPageChange={(page) => setPages(p => ({ ...p, annotations: page }))}
-            t={t}
           />
         </CardContent>
       </Card>

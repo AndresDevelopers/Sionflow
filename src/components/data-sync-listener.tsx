@@ -105,7 +105,12 @@ export function DataSyncListener() {
           version: pending,
           collection: meta.lastCollection,
         });
-        void requestRefresh({ silent: true });
+        void requestRefresh({
+          silent: true,
+          collection: meta.lastCollection,
+          changeType: meta.lastChangeType,
+          docId: meta.lastDocId,
+        });
       }, DEBOUNCE_MS);
     };
 
@@ -147,7 +152,9 @@ export function DataSyncListener() {
           return;
         }
 
-        // In-flight refresh will include this data — absorb, do not re-label as auto
+        // In-flight refresh will include this data — absorb, do not re-label as auto.
+        // The refresh completion records history (with the signal meta for the
+        // silent auto path); absorbed echoes/own-writes must not add a separate entry.
         if (isSyncInFlightRef.current || Date.now() < graceUntilRef.current) {
           absorbVersion(version);
           cancelPendingAutoRefresh();
@@ -219,7 +226,10 @@ export function DataSyncListener() {
 
   // FCM / SW data-sync while app is open
   useEffect(() => {
-    const handleRemoteDataSync = (versionHint?: number) => {
+    const handleRemoteDataSync = (
+      versionHint?: number,
+      meta?: SyncSignalPayload
+    ) => {
       if (isSyncInFlightRef.current || Date.now() < graceUntilRef.current) {
         if (typeof versionHint === 'number' && versionHint > 0) {
           absorbVersion(versionHint);
@@ -246,7 +256,12 @@ export function DataSyncListener() {
           return;
         }
         if (!isBrowserOnline()) return;
-        void requestRefresh({ silent: true });
+        void requestRefresh({
+          silent: true,
+          collection: meta?.lastCollection,
+          changeType: meta?.lastChangeType,
+          docId: meta?.lastDocId,
+        });
       }, DEBOUNCE_MS);
     };
 
@@ -270,7 +285,15 @@ export function DataSyncListener() {
       handleRemoteDataSync(
         typeof versionHint === 'number' && !Number.isNaN(versionHint)
           ? versionHint
-          : undefined
+          : undefined,
+        {
+          lastCollection:
+            typeof data.collection === 'string' ? data.collection : undefined,
+          lastDocId:
+            typeof data.docId === 'string' ? data.docId : undefined,
+          lastChangeType:
+            typeof data.changeType === 'string' ? data.changeType : undefined,
+        }
       );
     };
 
@@ -281,7 +304,13 @@ export function DataSyncListener() {
 
     const onCustom = (event: Event) => {
       const detail = (event as CustomEvent).detail as
-        | { barrioOrg?: string; version?: string | number }
+        | {
+            barrioOrg?: string;
+            version?: string | number;
+            collection?: string;
+            docId?: string;
+            changeType?: string;
+          }
         | undefined;
       if (barrioOrg && detail?.barrioOrg && detail.barrioOrg !== barrioOrg) {
         return;
@@ -295,7 +324,12 @@ export function DataSyncListener() {
       handleRemoteDataSync(
         typeof versionHint === 'number' && !Number.isNaN(versionHint)
           ? versionHint
-          : undefined
+          : undefined,
+        {
+          lastCollection: detail?.collection,
+          lastDocId: detail?.docId,
+          lastChangeType: detail?.changeType,
+        }
       );
     };
     window.addEventListener('sionflow:data-sync', onCustom);

@@ -38,7 +38,7 @@ SionFlow concentra esa operación en un solo lugar, con alcance por **barrio + o
 | Organizar la ministración | Compañerismos, distritos, familias asignadas, urgencias y sync bidireccional |
 | Coordinar la obra misional | Investigadores, asignaciones, futuros bautismos, amigos de nuevos conversos |
 | Preparar y ejecutar el consejo | Página Consejo: acciones, urgentes, inactivos, servicios, bautismos y anotaciones |
-| No olvidar fechas clave | Cumpleaños con notificaciones push (cron diario) |
+| No olvidar fechas clave | Cumpleaños con notificaciones push y conteo regresivo (Cloud Function diaria en Firebase) |
 | Planificar servicio y actividades | Registro por año, sugerencias con IA, transferencia servicio ↔ actividad |
 | Capacitar en historia familiar | FamilySearch: capacitaciones, tareas y notas |
 | Consultar deberes y recursos | Chat Iglesia con IA (DeepSeek + visión con Gemini) |
@@ -219,7 +219,7 @@ Panel de atención especial con indicadores calculados, entre otros:
 
 - Registro de cumpleaños (manual o ligado a miembros).
 - Listado y edición (`/birthdays/[id]/edit`).
-- **Notificaciones push** automáticas (cron diario en Vercel, ~13:00).
+- **Notificaciones push** automáticas con conteo regresivo de 14/7/3/1/0 días (Cloud Function `dailyNotifications` en Firebase, 07:00 Ecuador; Vercel no envía notificaciones).
 
 **Cómo ayuda:** el contacto personal (un mensaje, una visita breve) es pastoral y simple; la app evita que se olvide.
 
@@ -343,7 +343,7 @@ Panel de atención especial con indicadores calculados, entre otros:
 | **Observaciones** | Indicadores de atención + salud | `/observations` |
 | **Conversos** | 24 meses, amigos, maestros, alertas | `/converts` |
 | **Ministración** | Compañerismos, distritos, urgencias, sync | `/ministering` |
-| **Cumpleaños** | Tracking + push diario | `/birthdays` |
+| **Cumpleaños** | Tracking + push con conteo regresivo | `/birthdays` |
 | **FamilySearch** | Capacitaciones, tareas, notas | `/family-search` |
 | **Obra misional** | Investigadores, bautismos, amigos, imágenes | `/missionary-work` |
 | **Servicio** | Proyectos, IA, transferencia a actividades | `/service` |

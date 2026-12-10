@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Annotation } from '@/lib/types';
 import {
   addDoc,
@@ -40,8 +40,27 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '../ui/skeleton';
-import { CheckCircle, NotebookPen, Pencil, PlusCircle, Trash2 } from 'lucide-react';
+import { CheckCircle, ChevronDown, NotebookPen, Pencil, PlusCircle, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import {
+  ANNOTATIONS_PAGE_SIZE,
+  filterAnnotations,
+  getAnnotationFilterOptions,
+  hasActiveAnnotationFilters,
+  isMemberRole,
+  type AnnotationCouncilFilter,
+  type AnnotationListFilters,
+} from '@/lib/annotation-list';
 import { format } from 'date-fns';
 import { getDateFnsLocale } from "@/lib/i18n-date";
 import { EditAnnotationDialog } from '../dashboard/edit-annotation-dialog';
@@ -90,6 +109,100 @@ export function VoiceAnnotations({
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [annotationToEdit, setAnnotationToEdit] = useState<Annotation | null>(null);
   const [userNames, setUserNames] = useState<Record<string, string>>({});
+  const [userRoles, setUserRoles] = useState<Record<string, string>>({});
+
+  // Buscador, filtros opcionales y carga progresiva (4 por vez).
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [userIdFilter, setUserIdFilter] = useState('all');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
+  const [hourFilter, setHourFilter] = useState('all');
+  const [councilFilter, setCouncilFilter] =
+    useState<AnnotationCouncilFilter>('all');
+  const [visibleCount, setVisibleCount] = useState(ANNOTATIONS_PAGE_SIZE);
+
+  const filters = useMemo<AnnotationListFilters>(
+    () => ({
+      search,
+      userId: userIdFilter,
+      year: yearFilter,
+      date: dateFilter,
+      hour: hourFilter,
+      council: councilFilter,
+    }),
+    [
+      search,
+      userIdFilter,
+      yearFilter,
+      dateFilter,
+      hourFilter,
+      councilFilter,
+    ]
+  );
+
+  const filterOptions = useMemo(
+    () => getAnnotationFilterOptions(annotations),
+    [annotations]
+  );
+
+  const filteredAnnotations = useMemo(
+    () => filterAnnotations(annotations, filters, userNames),
+    [annotations, filters, userNames]
+  );
+
+  const visibleAnnotations = filteredAnnotations.slice(0, visibleCount);
+  const hasMoreAnnotations = filteredAnnotations.length > visibleCount;
+  const hasActiveFilters = hasActiveAnnotationFilters(filters);
+  const activeFilterCount = [
+    userIdFilter !== 'all',
+    yearFilter !== 'all',
+    dateFilter !== '',
+    hourFilter !== 'all',
+    !showCouncilView && councilFilter !== 'all',
+  ].filter(Boolean).length;
+
+  const resetVisibleCount = () => setVisibleCount(ANNOTATIONS_PAGE_SIZE);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    resetVisibleCount();
+  };
+
+  const handleUserFilterChange = (value: string) => {
+    setUserIdFilter(value);
+    resetVisibleCount();
+  };
+
+  const handleYearFilterChange = (value: string) => {
+    setYearFilter(value);
+    resetVisibleCount();
+  };
+
+  const handleDateFilterChange = (value: string) => {
+    setDateFilter(value);
+    resetVisibleCount();
+  };
+
+  const handleHourFilterChange = (value: string) => {
+    setHourFilter(value);
+    resetVisibleCount();
+  };
+
+  const handleCouncilFilterChange = (value: AnnotationCouncilFilter) => {
+    setCouncilFilter(value);
+    resetVisibleCount();
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setUserIdFilter('all');
+    setYearFilter('all');
+    setDateFilter('');
+    setHourFilter('all');
+    setCouncilFilter('all');
+    resetVisibleCount();
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -108,15 +221,37 @@ export function VoiceAnnotations({
             const userDocRef = doc(usersCollection, id);
             const userDoc = await getDoc(userDocRef);
             if (!userDoc.exists()) {
-              return [id, userFallback] as const;
+              return { id, name: userFallback, role: undefined };
             }
-            const data = userDoc.data() as { name?: string; displayName?: string };
-            return [id, data.name ?? data.displayName ?? userFallback] as const;
+            const data = userDoc.data() as {
+              name?: string;
+              displayName?: string;
+              role?: unknown;
+            };
+            return {
+              id,
+              name: data.name ?? data.displayName ?? userFallback,
+              role:
+                typeof data.role === 'string' && data.role.trim()
+                  ? data.role
+                  : undefined,
+            };
           })
         );
 
         if (isMounted) {
-          setUserNames((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+          setUserNames((prev) => ({
+            ...prev,
+            ...Object.fromEntries(entries.map((entry) => [entry.id, entry.name])),
+          }));
+          setUserRoles((prev) => ({
+            ...prev,
+            ...Object.fromEntries(
+              entries
+                .filter((entry) => entry.role)
+                .map((entry) => [entry.id, entry.role as string])
+            ),
+          }));
         }
       } catch (error) {
         console.error('Error fetching annotation user names:', error);
@@ -260,6 +395,154 @@ export function VoiceAnnotations({
         </CardHeader>
 
         <CardContent>
+          {!isLoading && annotations.length > 0 && (
+            <div className="mb-4 space-y-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => handleSearchChange(event.target.value)}
+                  placeholder={t('voiceAnnotations.searchPlaceholder')}
+                  aria-label={t('voiceAnnotations.searchPlaceholder')}
+                  className="pl-9 pr-9"
+                />
+                {search && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2"
+                    onClick={() => handleSearchChange('')}
+                    aria-label={t('voiceAnnotations.clearSearch')}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowFilters((value) => !value)}
+                  aria-expanded={showFilters}
+                >
+                  <SlidersHorizontal className="mr-2 h-4 w-4" />
+                  {t('voiceAnnotations.filters')}
+                  {activeFilterCount > 0 && (
+                    <Badge variant="secondary" className="ml-2">
+                      {activeFilterCount}
+                    </Badge>
+                  )}
+                </Button>
+                {hasActiveFilters && (
+                  <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                    <X className="mr-2 h-4 w-4" />
+                    {t('voiceAnnotations.clearFilters')}
+                  </Button>
+                )}
+              </div>
+
+              {showFilters && (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {t('voiceAnnotations.filter.user')}
+                    </Label>
+                    <Select value={userIdFilter} onValueChange={handleUserFilterChange}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t('voiceAnnotations.filter.allUsers')}</SelectItem>
+                        {filterOptions.userIds
+                          .filter((id) => !isMemberRole(userRoles[id]))
+                          .map((id) => (
+                            <SelectItem key={id} value={id}>
+                              {userNames[id] ?? userFallback}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {t('voiceAnnotations.filter.date')}
+                    </Label>
+                    <Input
+                      type="date"
+                      value={dateFilter}
+                      onChange={(event) => handleDateFilterChange(event.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {t('voiceAnnotations.filter.year')}
+                    </Label>
+                    <Select value={yearFilter} onValueChange={handleYearFilterChange}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t('voiceAnnotations.filter.allYears')}</SelectItem>
+                        {filterOptions.years.map((year) => (
+                          <SelectItem key={year} value={year}>
+                            {year}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {t('voiceAnnotations.filter.hour')}
+                    </Label>
+                    <Select value={hourFilter} onValueChange={handleHourFilterChange}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{t('voiceAnnotations.filter.allHours')}</SelectItem>
+                        {filterOptions.hours.map((hour) => (
+                          <SelectItem key={hour} value={hour}>
+                            {hour}:00
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {!showCouncilView && (
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground">
+                        {t('voiceAnnotations.filter.council')}
+                      </Label>
+                      <Select
+                        value={councilFilter}
+                        onValueChange={(value) =>
+                          handleCouncilFilterChange(value as AnnotationCouncilFilter)
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">{t('voiceAnnotations.filter.councilAll')}</SelectItem>
+                          <SelectItem value="marked">{t('voiceAnnotations.filter.councilMarked')}</SelectItem>
+                          <SelectItem value="unmarked">{t('voiceAnnotations.filter.councilUnmarked')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {isLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-10 w-full" />
@@ -270,9 +553,19 @@ export function VoiceAnnotations({
             <p className="text-center text-sm text-muted-foreground py-8">
               {t('voiceAnnotations.empty')}
             </p>
+          ) : filteredAnnotations.length === 0 ? (
+            <div className="py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                {t('voiceAnnotations.noMatches')}
+              </p>
+              <Button type="button" variant="link" size="sm" onClick={clearFilters}>
+                {t('voiceAnnotations.clearFilters')}
+              </Button>
+            </div>
           ) : (
+            <>
             <ul className="space-y-3">
-              {annotations.map((item) => (
+              {visibleAnnotations.map((item) => (
                 <li
                   key={item.id}
                   className="flex flex-col sm:flex-row sm:items-start sm:justify-between rounded-md border p-3 gap-3"
@@ -333,6 +626,30 @@ export function VoiceAnnotations({
                 </li>
               ))}
             </ul>
+            {filteredAnnotations.length > ANNOTATIONS_PAGE_SIZE && (
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {t('voiceAnnotations.showingCount', {
+                    shown: visibleAnnotations.length,
+                    total: filteredAnnotations.length,
+                  })}
+                </p>
+                {hasMoreAnnotations && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setVisibleCount((count) => count + ANNOTATIONS_PAGE_SIZE)
+                    }
+                  >
+                    <ChevronDown className="mr-2 h-4 w-4" />
+                    {t('voiceAnnotations.loadMore')}
+                  </Button>
+                )}
+              </div>
+            )}
+            </>
           )}
         </CardContent>
       </Card>

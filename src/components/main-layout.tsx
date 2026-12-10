@@ -51,6 +51,7 @@ import { signOut } from "firebase/auth";
 import { useToast } from "@/hooks/use-toast";
 import { NotificationBell } from "./notification-bell";
 import { ChangelogDialog } from "./changelog-dialog";
+import { SyncHistoryDialog } from "./sync-history-dialog";
 import { InstallPrompt } from "@/components/install-prompt";
 import { PushOnboardingGuide } from "@/components/push-onboarding-guide";
 import { OfflineSyncBootstrap } from "@/components/offline-sync-bootstrap";
@@ -170,6 +171,7 @@ function RefreshControls() {
   const { t } = useI18n();
   const { isRefreshing, requestRefresh, lastSyncTime, lastSyncSource } =
     useRefresh();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const label =
     t("mainLayout.refreshTooltip") ||
     "Actualizar datos (respaldo si falla la sincronización automática)";
@@ -209,13 +211,23 @@ function RefreshControls() {
 
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
-      {/* Keep last sync label visible; only the button icon spins while refreshing */}
+      {/* Keep last sync label visible; only the button icon spins while refreshing.
+          Clicking the timestamp opens what arrived in each sync (history). */}
       {lastSyncTime ? (
-        <span
-          className={`inline-flex max-w-[11rem] items-center gap-1 truncate text-xs sm:max-w-none ${
+        <button
+          type="button"
+          onClick={() => setHistoryOpen(true)}
+          aria-label={
+            t("syncStatus.history.openLabel") || "Ver historial de sincronización"
+          }
+          className={`inline-flex max-w-[11rem] cursor-pointer items-center gap-1 truncate rounded px-1 py-0.5 text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-none ${
             isRefreshing ? "text-muted-foreground" : "text-green-600"
           }`}
-          title={titleLabel}
+          title={
+            titleLabel
+              ? `${titleLabel} · ${t("syncStatus.history.openLabel") || "Ver historial de sincronización"}`
+              : undefined
+          }
         >
           <CheckCircle className="h-3 w-3 shrink-0" />
           <span className="sm:hidden">
@@ -223,8 +235,9 @@ function RefreshControls() {
             {sourceLabel ? ` · ${sourceLabel}` : ""}
           </span>
           <span className="hidden sm:inline">{updatedLabel}</span>
-        </span>
+        </button>
       ) : null}
+      <SyncHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
 
       <TooltipProvider delayDuration={300}>
         <Tooltip>

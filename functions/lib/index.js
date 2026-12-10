@@ -673,6 +673,55 @@ function getBirthdayDateInEcuador(birthDate, year) {
     const parts = getDatePartsInTimeZone(date, ECUADOR_TZ);
     return new Date(year, parts.month - 1, parts.day);
 }
+/** Días restantes en los que se avisa el conteo regresivo de un cumpleaños. */
+const BIRTHDAY_COUNTDOWN_MILESTONES = [14, 7, 3, 1, 0];
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+/**
+ * Próximo cumpleaños en el calendario de Ecuador y los días que faltan para
+ * celebrarlo. Si el cumpleaños de este año ya pasó, se usa el del año
+ * siguiente (p. ej. un cumpleaños de enero se cuenta en diciembre).
+ */
+function getNextBirthdayCountdownInEcuador(birthDate, today) {
+    const date = resolveDateValue(birthDate);
+    if (!date)
+        return null;
+    const birthParts = getDatePartsInTimeZone(date, ECUADOR_TZ);
+    const todayUtcDay = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    let nextBirthday = getBirthdayDateInEcuador(birthDate, today.getFullYear());
+    if (!nextBirthday)
+        return null;
+    let nextUtcDay = Date.UTC(nextBirthday.getFullYear(), nextBirthday.getMonth(), nextBirthday.getDate());
+    if (nextUtcDay < todayUtcDay) {
+        nextBirthday = getBirthdayDateInEcuador(birthDate, today.getFullYear() + 1) ?? nextBirthday;
+        nextUtcDay = Date.UTC(nextBirthday.getFullYear(), nextBirthday.getMonth(), nextBirthday.getDate());
+    }
+    const turnsAge = nextBirthday.getFullYear() - birthParts.year;
+    return {
+        nextBirthday,
+        daysUntil: Math.round((nextUtcDay - todayUtcDay) / MS_PER_DAY),
+        turnsAge: turnsAge >= 0 ? turnsAge : null,
+    };
+}
+/** Título y cuerpo del aviso de conteo regresivo según los días restantes. */
+function buildBirthdayCountdownNotification(nameWithStatus, daysUntil, turnsAge) {
+    if (daysUntil === 0) {
+        return {
+            title: "¡Feliz Cumpleaños!",
+            body: `¡Hoy es el cumpleaños de ${nameWithStatus}!${turnsAge != null ? ` Cumple ${turnsAge} años.` : ""} No olvides felicitarle.`,
+        };
+    }
+    const ageSuffix = turnsAge != null ? ` (cumple ${turnsAge} años)` : "";
+    if (daysUntil === 1) {
+        return {
+            title: "Próximo Cumpleaños",
+            body: `Mañana es el cumpleaños de ${nameWithStatus}${ageSuffix}.`,
+        };
+    }
+    return {
+        title: "Próximo Cumpleaños",
+        body: `Faltan ${daysUntil} días para el cumpleaños de ${nameWithStatus}${ageSuffix}.`,
+    };
+}
 // ── Cache en memoria para preferencias de notificación de usuarios ──────────
 // TTL corto (10 min). Claves: "__all__" o un barrioOrg concreto.
 // Triggers por documento deben usar getUsersForDocBarrioOrg(scope) — O(users del barrio).
@@ -1144,13 +1193,13 @@ function formatInterviewTimesList(times) {
     return `${uniqueSorted.slice(0, -1).join(", ")} y ${last}`;
 }
 // ─────────────────────────────────────────────────────────────────────────────
-// DAILY NOTIFICATIONS – 09:00 Ecuador (America/Guayaquil)
+// DAILY NOTIFICATIONS – 07:00 Ecuador (America/Guayaquil)
 // Covers: Birthdays, Future Members, Services, Activities, Ministering interviews
 // ─────────────────────────────────────────────────────────────────────────────
 exports.dailyNotifications = functions
     .runWith({ maxInstances: MAX_INSTANCES_SCHEDULED })
     .pubsub
-    .schedule("0 9 * * *")
+    .schedule("0 7 * * *")
     .timeZone(ECUADOR_TZ)
     .onRun(async () => {
     functions.logger.log("dailyNotifications: running...", {
@@ -1173,8 +1222,7 @@ exports.dailyNotifications = functions
             getCollectionDocsForBarrios("c_cumpleanos", activeBarrioOrgs),
             getCollectionDocsForBarrios("c_miembros", activeBarrioOrgs),
         ]);
-        const sentBirthdays14 = new Set();
-        const sentBirthdaysToday = new Set();
+        const sentBirthdays = new Set();
         const coveredBirthdayKeys = new Set();
         // Build member status map for quick lookup by memberId
         const memberStatusMap = new Map();
@@ -1191,8 +1239,10 @@ exports.dailyNotifications = functions
             const normalizedNameKey = buildBirthdayDedupKey(b.name);
             coveredBirthdayKeys.add(birthdayKey);
             coveredBirthdayKeys.add(normalizedNameKey);
-            const nextBirthday = getBirthdayDateInEcuador(b.birthDate, today.getFullYear());
-            if (!nextBirthday)
+            const countdown = getNextBirthdayCountdownInEcuador(b.birthDate, today);
+            if (!countdown)
+                continue;
+            if (!BIRTHDAY_COUNTDOWN_MILESTONES.includes(countdown.daysUntil))
                 continue;
             // Get eligible users scoped to this birthday's barrioOrg
             const bdEligible = getEligibleUsers(allUsers, "birthdays", docBarrioOrg);
@@ -1202,29 +1252,23 @@ exports.dailyNotifications = functions
             const memberStatus = b.memberId ? memberStatusMap.get(b.memberId) : undefined;
             const statusLabel = getBirthdayStatusLabel(memberStatus);
             const nameWithStatus = statusLabel ? `${b.name} (${statusLabel})` : b.name;
-            const yearTag = today.getFullYear();
-            if ((0, date_fns_1.isSameDay)(nextBirthday, in14Days) && !sentBirthdays14.has(birthdayKey)) {
-                sentBirthdays14.add(birthdayKey);
-                await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
-                    title: "Próximo Cumpleaños",
-                    body: `Faltan 14 días para el cumpleaños de ${nameWithStatus}.`,
-                    url: "/birthdays",
-                    tag: `birthday-14d-${yearTag}-${doc.id}`,
-                    barrioOrg: docBarrioOrg || null,
-                    context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
-                }, bdEligible.pushUserIds, birthdayTrace);
-            }
-            if ((0, date_fns_1.isSameDay)(nextBirthday, today) && !sentBirthdaysToday.has(birthdayKey)) {
-                sentBirthdaysToday.add(birthdayKey);
-                await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
-                    title: "¡Feliz Cumpleaños!",
-                    body: `¡Hoy es el cumpleaños de ${nameWithStatus}! No olvides felicitarle.`,
-                    url: "/birthdays",
-                    tag: `birthday-today-${yearTag}-${doc.id}`,
-                    barrioOrg: docBarrioOrg || null,
-                    context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
-                }, bdEligible.pushUserIds, birthdayTrace);
-            }
+            const sentKey = `${birthdayKey}|${countdown.daysUntil}`;
+            if (sentBirthdays.has(sentKey))
+                continue;
+            sentBirthdays.add(sentKey);
+            const { title, body } = buildBirthdayCountdownNotification(nameWithStatus, countdown.daysUntil, countdown.turnsAge);
+            const yearTag = countdown.nextBirthday.getFullYear();
+            const tag = countdown.daysUntil === 0
+                ? `birthday-today-${yearTag}-${doc.id}`
+                : `birthday-${countdown.daysUntil}d-${yearTag}-${doc.id}`;
+            await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
+                title,
+                body,
+                url: "/birthdays",
+                tag,
+                barrioOrg: docBarrioOrg || null,
+                context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
+            }, bdEligible.pushUserIds, birthdayTrace);
         }
         // Also process member birthdays from c_miembros (not in c_cumpleanos)
         for (const memberDoc of membersForBirthdaySnap.docs) {
@@ -1240,37 +1284,33 @@ exports.dailyNotifications = functions
             // Skip if already covered by c_cumpleanos record (deduplication by memberId or normalized name)
             if (coveredBirthdayKeys.has(memberBirthdayKey) || coveredBirthdayKeys.has(memberNameKey))
                 continue;
-            const nextBirthday = getBirthdayDateInEcuador(m.birthDate, today.getFullYear());
-            if (!nextBirthday)
+            const countdown = getNextBirthdayCountdownInEcuador(m.birthDate, today);
+            if (!countdown)
+                continue;
+            if (!BIRTHDAY_COUNTDOWN_MILESTONES.includes(countdown.daysUntil))
                 continue;
             const bdEligible = getEligibleUsers(allUsers, "birthdays", memberDocBarrioOrg);
             if (bdEligible.inAppUserIds.length === 0 && bdEligible.pushUserIds.length === 0)
                 continue;
             const statusLabel = getBirthdayStatusLabel(m.status);
             const nameWithStatus = statusLabel ? `${memberName} (${statusLabel})` : memberName;
-            const yearTag = today.getFullYear();
-            if ((0, date_fns_1.isSameDay)(nextBirthday, in14Days) && !sentBirthdays14.has(memberBirthdayKey)) {
-                sentBirthdays14.add(memberBirthdayKey);
-                await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
-                    title: "Próximo Cumpleaños",
-                    body: `Faltan 14 días para el cumpleaños de ${nameWithStatus}.`,
-                    url: "/birthdays",
-                    tag: `birthday-14d-${yearTag}-member-${memberDoc.id}`,
-                    barrioOrg: memberDocBarrioOrg || null,
-                    context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
-                }, bdEligible.pushUserIds, birthdayTrace);
-            }
-            if ((0, date_fns_1.isSameDay)(nextBirthday, today) && !sentBirthdaysToday.has(memberBirthdayKey)) {
-                sentBirthdaysToday.add(memberBirthdayKey);
-                await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
-                    title: "¡Feliz Cumpleaños!",
-                    body: `¡Hoy es el cumpleaños de ${nameWithStatus}! No olvides felicitarle.`,
-                    url: "/birthdays",
-                    tag: `birthday-today-${yearTag}-member-${memberDoc.id}`,
-                    barrioOrg: memberDocBarrioOrg || null,
-                    context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
-                }, bdEligible.pushUserIds, birthdayTrace);
-            }
+            const sentKey = `${memberBirthdayKey}|${countdown.daysUntil}`;
+            if (sentBirthdays.has(sentKey))
+                continue;
+            sentBirthdays.add(sentKey);
+            const { title, body } = buildBirthdayCountdownNotification(nameWithStatus, countdown.daysUntil, countdown.turnsAge);
+            const yearTag = countdown.nextBirthday.getFullYear();
+            const tag = countdown.daysUntil === 0
+                ? `birthday-today-${yearTag}-member-${memberDoc.id}`
+                : `birthday-${countdown.daysUntil}d-${yearTag}-member-${memberDoc.id}`;
+            await notificationDispatcher.broadcastToUsers(bdEligible.inAppUserIds, {
+                title,
+                body,
+                url: "/birthdays",
+                tag,
+                barrioOrg: memberDocBarrioOrg || null,
+                context: { contextType: "birthday", actionUrl: "/birthdays", actionType: "navigate" },
+            }, bdEligible.pushUserIds, birthdayTrace);
         }
     }
     // ── Futuros Miembros – 3 días antes del bautismo ────────────────────

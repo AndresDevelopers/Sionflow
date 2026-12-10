@@ -58,7 +58,7 @@ Los dispositivos se registran automáticamente desde el frontend al suscribirse 
 
 ### Notificaciones automáticas
 
-- **Cumpleaños**: Vercel cron diario a las 13:00 (hora Ecuador) vía `/api/birthday-notifications`
+- **Cumpleaños**: Cloud Function `dailyNotifications` de Firebase (07:00 Ecuador), con conteo regresivo en los hitos de 14/7/3/1/0 días. Vercel no programa ni envía notificaciones de cumpleaños.
 - **Consejo**: Cloud Function programada martes y miércoles a las 18:00
 
 ### Enviar notificación manual

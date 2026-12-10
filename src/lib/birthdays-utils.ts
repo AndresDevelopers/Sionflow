@@ -19,43 +19,67 @@ type GetBirthdaysOverviewOptions = {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+export type NextBirthdayCountdown = {
+  nextBirthday: Date;
+  daysUntil: number;
+  turnsAge: number | null;
+};
+
+/**
+ * Próximo cumpleaños según el calendario de Ecuador y los días que faltan
+ * para celebrarlo. Si el cumpleaños de este año ya pasó, se usa el del año
+ * siguiente (un cumpleaños de enero se cuenta regresivamente en diciembre).
+ */
+export function getNextBirthdayCountdown(
+  birthDate: unknown,
+  today: Date = new Date()
+): NextBirthdayCountdown | null {
+  // All calendar comparisons use Ecuador's civil day, never the host's timezone.
+  const birth = getEcuadorDateParts(birthDate);
+  const todayParts = getEcuadorDateParts(today);
+  if (!birth || !todayParts) return null;
+
+  const todayUtcDay = Date.UTC(todayParts.year, todayParts.month - 1, todayParts.day);
+
+  let nextBirthday = createEcuadorCalendarDate(todayParts.year, birth.month, birth.day);
+  let nextUtcDay = Date.UTC(
+    nextBirthday.getUTCFullYear(),
+    nextBirthday.getUTCMonth(),
+    nextBirthday.getUTCDate()
+  );
+
+  if (nextUtcDay < todayUtcDay) {
+    nextBirthday = createEcuadorCalendarDate(todayParts.year + 1, birth.month, birth.day);
+    nextUtcDay = Date.UTC(
+      nextBirthday.getUTCFullYear(),
+      nextBirthday.getUTCMonth(),
+      nextBirthday.getUTCDate()
+    );
+  }
+
+  const turnsAge = nextBirthday.getUTCFullYear() - birth.year;
+
+  return {
+    nextBirthday,
+    daysUntil: Math.round((nextUtcDay - todayUtcDay) / MS_PER_DAY),
+    turnsAge: turnsAge >= 0 ? turnsAge : null,
+  };
+}
+
 export function getBirthdaysOverview(
   birthdays: Birthday[],
   options: GetBirthdaysOverviewOptions = {}
 ): BirthdaysOverview {
-  // All calendar comparisons use Ecuador's civil day, never the host's timezone.
-  const todayParts = getEcuadorDateParts(options.today ?? new Date());
-  if (!todayParts) return { today: [], upcoming: [] };
-
   const daysAhead = options.daysAhead ?? 14;
-  const todayUtcDay = Date.UTC(todayParts.year, todayParts.month - 1, todayParts.day);
 
   const items = birthdays
     .map((birthday): BirthdayOverviewItem | null => {
-      const birth = getEcuadorDateParts(birthday.birthDate);
-      if (!birth) return null;
-
-      let nextBirthday = createEcuadorCalendarDate(todayParts.year, birth.month, birth.day);
-      let nextUtcDay = Date.UTC(
-        nextBirthday.getUTCFullYear(),
-        nextBirthday.getUTCMonth(),
-        nextBirthday.getUTCDate()
-      );
-
-      if (nextUtcDay < todayUtcDay) {
-        nextBirthday = createEcuadorCalendarDate(todayParts.year + 1, birth.month, birth.day);
-        nextUtcDay = Date.UTC(
-          nextBirthday.getUTCFullYear(),
-          nextBirthday.getUTCMonth(),
-          nextBirthday.getUTCDate()
-        );
-      }
+      const countdown = getNextBirthdayCountdown(birthday.birthDate, options.today ?? new Date());
+      if (!countdown) return null;
 
       return {
         ...birthday,
-        nextBirthday,
-        turnsAge: nextBirthday.getUTCFullYear() - birth.year,
-        daysUntil: Math.round((nextUtcDay - todayUtcDay) / MS_PER_DAY),
+        ...countdown,
       };
     })
     .filter((item): item is BirthdayOverviewItem => item !== null)

@@ -6,7 +6,7 @@ El sistema de notificaciones de SionFlow usa Firebase Cloud Messaging (FCM), PWA
 
 ### Características Principales
 
-- **Horario fijo de producción**: `dailyNotifications` y `weeklyNotifications` corren a las `09:00` de Ecuador. `councilNotifications` corre martes y miércoles a las `18:00` de Ecuador.
+- **Horario fijo de producción**: `dailyNotifications` corre a las `07:00` de Ecuador y `weeklyNotifications` los lunes a las `09:00` de Ecuador. `councilNotifications` corre martes y miércoles a las `18:00` de Ecuador.
 - **Push por dispositivo**: Cada móvil/PWA guarda un documento en `c_push_subscriptions` con trazabilidad de intentos.
 - **Control del usuario**: Cada usuario puede desactivar las notificaciones desde Settings
 - **Notificaciones in-app**: Se muestran en la campana del header; solo el dueño puede leerlas (reglas Firestore)
@@ -161,6 +161,14 @@ Cuando alguien se auto-registra (`role: user` en `c_users`), la Cloud Function `
 3. **Clic** (in-app o push) → `/admin/users` para asignar el rol
 
 No se notifica a consejeros, miembros u otros roles.
+
+### Cumpleaños (conteo regresivo)
+
+Las notificaciones de cumpleaños cuentan en retroceso los días que faltan para el cumpleaños del miembro, según el calendario de Ecuador (`America/Guayaquil`). Se envían en los hitos de **14, 7, 3 y 1 día antes** y **el día del cumpleaños**, indicando cuántos días faltan (o que es mañana/hoy) y la edad que cumple el miembro (p. ej. «Faltan 7 días para el cumpleaños de Ana Pérez (cumple 26 años).»).
+
+- Un cumpleaños de enero se cuenta regresivamente en diciembre del año anterior (el próximo cumpleaños puede caer en el año siguiente).
+- Lo ejecuta únicamente la Cloud Function `dailyNotifications` de Firebase (07:00 Ecuador). Vercel no envía notificaciones de cumpleaños: no tiene cron programado ni endpoint de cumpleaños, así el despliegue en Vercel no genera avisos.
+- Los hitos fuera de 14/7/3/1/0 no envían aviso, para no saturar con una push diaria.
 
 ### Archivos Clave
 

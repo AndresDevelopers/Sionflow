@@ -91,7 +91,7 @@ Mantiene consistencia bidireccional entre compañerismos y maestros ministrantes
 
 ### Notificaciones Push
 - Web Push API + Firebase Cloud Messaging
-- Vercel cron diario a las 13:00 para cumpleaños
+- Cumpleaños: conteo regresivo (14/7/3/1/0 días) solo desde la Cloud Function `dailyNotifications` de Firebase (07:00 Ecuador); Vercel no envía notificaciones
 - Notificaciones en primer plano y fondo
 
 ### PWA

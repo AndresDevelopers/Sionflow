@@ -7,11 +7,13 @@
       "changes": {
         "es": {
           "added": [
+            "Hemos añadido una nueva función en la sección de Consejo.",
             "Hemos añadido una nueva función en la sección de Conversos."
           ]
         },
         "en": {
           "added": [
+            "We added implement sync history tracking and UI dialog.",
             "We added implement baptism year filtering and add related tests.",
             "We added update recent convert logic to include deceased members and add tests."
           ]
