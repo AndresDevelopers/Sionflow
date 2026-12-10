@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { OfflineImage } from '@/components/offline-image';
 import { useOnManualRefresh } from '@/contexts/refresh-context';
@@ -25,11 +25,14 @@ import type { Member, NewConvertFriendship, Companionship } from '@/lib/types';
 import { normalizeMemberStatus, getMembersForSelector } from '@/lib/members-data';
 import { normalizeDateForEcuadorStorage } from '@/lib/date-utils';
 import {
+  filterConvertsByBaptismYear,
+  getConvertBaptismYears,
   getMemberPhotoURL,
   getRecentConvertCutoff,
   membersToRecentConverts,
   memberToConvertId,
   parseMemberIdFromConvertId,
+  type ConvertYearFilter,
 } from '@/lib/converts-from-members';
 import {
   Card,
@@ -46,7 +49,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Info, Pencil, Eye, Users, Plus } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Info, Pencil, Eye, Users, Plus, CalendarDays } from 'lucide-react';
 import { format, differenceInMonths } from 'date-fns';
 import { getDateFnsLocale } from "@/lib/i18n-date";
 import { Skeleton } from '@/components/ui/skeleton';
@@ -283,6 +293,8 @@ export default function ConvertsPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [availableMembers, setAvailableMembers] = useState<Member[]>([]);
+  // Por defecto "Este año": el filtro siempre tiene un año concreto seleccionado.
+  const [yearFilter, setYearFilter] = useState<ConvertYearFilter>(() => new Date().getFullYear());
 
   const loadData = useCallback(async (opts?: { quiet?: boolean }) => {
     if (!barrioOrg) {
@@ -509,9 +521,15 @@ export default function ConvertsPage() {
     }
   };
 
-  const totalConverts = converts.length;
-  const inactiveCount = converts.filter((c) => getConvertAlertStatus(c) === 'inactive').length;
-  const lessActiveCount = converts.filter((c) => getConvertAlertStatus(c) === 'less_active').length;
+  const baptismYears = useMemo(() => getConvertBaptismYears(converts), [converts]);
+  const visibleConverts = useMemo(
+    () => filterConvertsByBaptismYear(converts, yearFilter),
+    [converts, yearFilter]
+  );
+  // El contador grande refleja siempre el filtro activo (año del bautismo).
+  const totalConverts = visibleConverts.length;
+  const inactiveCount = visibleConverts.filter((c) => getConvertAlertStatus(c) === 'inactive').length;
+  const lessActiveCount = visibleConverts.filter((c) => getConvertAlertStatus(c) === 'less_active').length;
 
   return (
     <Card>
@@ -524,9 +542,39 @@ export default function ConvertsPage() {
             </CardDescription>
           </div>
           <div className="flex flex-col items-stretch gap-3 sm:items-end shrink-0">
+            <Select
+              value={String(yearFilter)}
+              onValueChange={(value) =>
+                setYearFilter(value === 'all' ? 'all' : Number(value))
+              }
+            >
+              <SelectTrigger
+                className="w-full sm:w-[200px]"
+                aria-label={t('converts.yearFilterAria')}
+              >
+                <CalendarDays className="mr-2 h-4 w-4" />
+                <SelectValue placeholder={t('converts.yearFilterPlaceholder')} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t('converts.yearFilter.all')}</SelectItem>
+                {baptismYears.map((year) => (
+                  <SelectItem key={year} value={String(year)}>
+                    {year === new Date().getFullYear()
+                      ? t('converts.yearFilter.thisYear')
+                      : String(year)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <div
               className="text-left sm:text-right"
-              aria-label={t('converts.totalCountAria', { count: loading ? 0 : totalConverts })}
+              aria-label={t('converts.totalCountAria', {
+                count: loading ? 0 : totalConverts,
+                year:
+                  yearFilter === 'all'
+                    ? t('converts.yearFilter.allAria')
+                    : String(yearFilter),
+              })}
             >
               {loading ? (
                 <Skeleton className="h-9 w-12 sm:ml-auto" />
@@ -536,7 +584,9 @@ export default function ConvertsPage() {
                     {totalConverts}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {t('converts.countLabel')}
+                    {yearFilter === 'all'
+                      ? t('converts.countLabel')
+                      : t('converts.countLabelYear', { year: yearFilter })}
                   </p>
                 </>
               )}
@@ -588,8 +638,12 @@ export default function ConvertsPage() {
             <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">
               {t('converts.noData')}
             </div>
+          ) : visibleConverts.length === 0 ? (
+            <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">
+              {t('converts.noDataYear', { year: yearFilter })}
+            </div>
           ) : (
-            converts.map((item) => {
+            visibleConverts.map((item) => {
               const convertAlertStatus = getConvertAlertStatus(item);
               const memberHref = item.memberId
                 ? `/members/${item.memberId}`

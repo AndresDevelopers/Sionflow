@@ -88,3 +88,37 @@ export function membersToRecentConverts(members: Member[], now = new Date()): Co
         b.baptismDate.toDate().getTime() - a.baptismDate.toDate().getTime()
     );
 }
+
+/** Año de bautismo del converso (hora local, igual que la fecha mostrada), o null. */
+export function getConvertBaptismYear(
+  convert: Pick<Convert, 'baptismDate'> | null | undefined
+): number | null {
+  if (!convert?.baptismDate) return null;
+  const date = safeGetDate(convert.baptismDate);
+  return date ? date.getFullYear() : null;
+}
+
+/** Años de bautismo presentes en la lista, únicos y de más reciente a más antiguo. */
+export function getConvertBaptismYears(
+  converts: Pick<Convert, 'baptismDate'>[]
+): number[] {
+  const years = converts
+    .map((c) => getConvertBaptismYear(c))
+    .filter((y): y is number => y !== null);
+  return [...new Set(years)].sort((a, b) => b - a);
+}
+
+export type ConvertYearFilter = 'all' | number;
+
+/**
+ * Filtra conversos por año de bautismo. 'all' devuelve la lista completa
+ * (ventana de 24 meses). El estado del miembro no influye: un converso
+ * fallecido bautizado este año sigue apareciendo en el filtro de este año.
+ */
+export function filterConvertsByBaptismYear<T extends Pick<Convert, 'baptismDate'>>(
+  converts: T[],
+  yearFilter: ConvertYearFilter
+): T[] {
+  if (yearFilter === 'all') return converts;
+  return converts.filter((c) => getConvertBaptismYear(c) === yearFilter);
+}

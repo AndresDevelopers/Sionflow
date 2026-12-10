@@ -12,6 +12,7 @@
         },
         "en": {
           "added": [
+            "We added implement baptism year filtering and add related tests.",
             "We added update recent convert logic to include deceased members and add tests."
           ]
         }
