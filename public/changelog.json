@@ -7,6 +7,7 @@
       "changes": {
         "es": {
           "added": [
+            "Hemos añadido una nueva función en la sección de Cumpleaños.",
             "Hemos añadido una nueva función en la sección de Miembros.",
             "Hemos añadido una nueva función en la sección de Consejo.",
             "Hemos añadido una nueva función en la sección de Conversos."
@@ -14,6 +15,7 @@
         },
         "en": {
           "added": [
+            "We added member status display and load more functionality.",
             "We added enhance ordinance handling for deceased members and add related tests.",
             "We added implement sync history tracking and UI dialog.",
             "We added implement baptism year filtering and add related tests.",

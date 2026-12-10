@@ -29,7 +29,7 @@ export async function fetchBirthdays(barrioOrg: string): Promise<Birthday[]> {
           photoURL: member.photoURL,
           isMember: true,
           memberId: docSnap.id,
-          memberStatus: member.status,
+          memberStatus: normalizeMemberStatus(member.status),
         };
       });
 

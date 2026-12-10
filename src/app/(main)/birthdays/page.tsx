@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { deleteDoc, doc } from 'firebase/firestore';
 import { birthdaysCollection, storage } from '@/lib/collections';
-import type { Birthday } from '@/lib/types';
+import type { Birthday, MemberStatus } from '@/lib/types';
 import { deleteObject, ref } from 'firebase/storage';
 import { useOnManualRefresh } from '@/contexts/refresh-context';
 
@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -38,7 +39,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Trash2, Pencil } from 'lucide-react';
+import { Trash2, Pencil, Cake } from 'lucide-react';
 import { format } from 'date-fns';
 import { getDateFnsLocale } from "@/lib/i18n-date";
 import { useToast } from '@/hooks/use-toast';
@@ -52,6 +53,15 @@ import { getEcuadorDateForDisplay } from '@/lib/date-utils';
 import { getBirthdaysOverview, type BirthdayOverviewItem } from '@/lib/birthdays-utils';
 import { fetchBirthdays as fetchBirthdaysData } from '@/lib/birthdays-data';
 
+const PAGE_SIZE = 8;
+
+const memberStatusBadgeVariant: Record<MemberStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
+  active: 'default',
+  less_active: 'secondary',
+  inactive: 'destructive',
+  deceased: 'secondary',
+};
+
 function getUpcomingBirthdays(birthdays: Birthday[]): BirthdayOverviewItem[] {
   // 366 days covers every upcoming birthday, including a leap year.
   const overview = getBirthdaysOverview(birthdays, { daysAhead: 366 });
@@ -63,6 +73,7 @@ export default function BirthdaysPage() {
   const { user, loading: authLoading, barrioOrg } = useAuth();
   const { canWrite } = usePermission();
   const [birthdays, setBirthdays] = useState<BirthdayOverviewItem[]>([]);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loading, setLoading] = useState(true);
 
   const { toast } = useToast();
@@ -73,6 +84,7 @@ export default function BirthdaysPage() {
     try {
       const data = await fetchBirthdaysData(barrioOrg);
       setBirthdays(getUpcomingBirthdays(data));
+      setVisibleCount(PAGE_SIZE);
     } catch (error) {
       logger.error({ error, message: 'Failed to fetch birthdays' });
       toast({ title: t('birthdays.error'), description: t('birthdays.loadError'), variant: 'destructive' });
@@ -137,6 +149,8 @@ export default function BirthdaysPage() {
   };
 
   const upcomingIn14Days = birthdays.filter(b => b.daysUntil >= 0 && b.daysUntil <= 14);
+  const visibleBirthdays = birthdays.slice(0, visibleCount);
+  const hasMoreBirthdays = visibleCount < birthdays.length;
 
   const loadingRowIds = ['loading-1', 'loading-2', 'loading-3'];
 
@@ -146,6 +160,7 @@ export default function BirthdaysPage() {
     tableContent = loadingRowIds.map((rowId) => (
       <TableRow key={rowId}>
         <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+        <TableCell><Skeleton className="h-5 w-20" /></TableCell>
         <TableCell><Skeleton className="h-5 w-24" /></TableCell>
         <TableCell className="text-right"><Skeleton className="h-8 w-8 inline-block" /></TableCell>
       </TableRow>
@@ -153,13 +168,13 @@ export default function BirthdaysPage() {
   } else if (birthdays.length === 0) {
     tableContent = (
       <TableRow>
-        <TableCell colSpan={3} className="h-24 text-center">
+        <TableCell colSpan={4} className="h-24 text-center">
           {t('birthdays.noData')}
         </TableCell>
       </TableRow>
     );
   } else {
-    tableContent = birthdays.map((item) => (
+    tableContent = visibleBirthdays.map((item) => (
       <TableRow key={item.id}>
         <TableCell className="font-medium">
             <div className="flex items-center gap-3">
@@ -169,6 +184,15 @@ export default function BirthdaysPage() {
                 </Avatar>
                 <span>{item.name}</span>
             </div>
+        </TableCell>
+        <TableCell>
+          {item.isMember ? (
+            <Badge variant={memberStatusBadgeVariant[item.memberStatus ?? 'active']}>
+              {t(`member.status.${item.memberStatus ?? 'active'}`)}
+            </Badge>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
         </TableCell>
         <TableCell>
           {format(getEcuadorDateForDisplay(item.nextBirthday), t("birthdays.dateLong"), { locale: getDateFnsLocale() })}
@@ -240,22 +264,47 @@ export default function BirthdaysPage() {
           ) : upcomingIn14Days.length > 0 ? (
             <div className="flex flex-wrap gap-4">
               <TooltipProvider>
-                {upcomingIn14Days.map(b => (
-                  <Tooltip key={b.id}>
-                    <TooltipTrigger>
-                       <Avatar className="h-16 w-16">
-                            <AvatarImage src={b.photoURL} data-ai-hint="person avatar" />
-                            <AvatarFallback>{b.name.charAt(0)}</AvatarFallback>
-                        </Avatar>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p className="font-semibold">{b.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {format(getEcuadorDateForDisplay(b.nextBirthday), `'${t('birthdays.birthsOn')}' ${t('birthdays.dateLong')}`, { locale: getDateFnsLocale() })}
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                ))}
+                {upcomingIn14Days.map(b => {
+                  const isToday = b.daysUntil === 0;
+                  return (
+                    <Tooltip key={b.id}>
+                      <TooltipTrigger
+                        className="relative rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        aria-label={isToday ? t('birthdays.happyBirthday') : b.name}
+                      >
+                        <Avatar className={isToday
+                          ? 'h-16 w-16 ring-2 ring-primary ring-offset-2 ring-offset-background'
+                          : 'h-16 w-16'}
+                        >
+                              <AvatarImage src={b.photoURL} data-ai-hint="person avatar" />
+                              <AvatarFallback>{b.name.charAt(0)}</AvatarFallback>
+                          </Avatar>
+                        {isToday ? (
+                          <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm">
+                            <Cake className="h-3.5 w-3.5" />
+                          </span>
+                        ) : null}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p className="font-semibold">{b.name}</p>
+                        {isToday ? (
+                          <>
+                            <p className="text-sm font-medium text-primary">{t('birthdays.happyBirthday')}</p>
+                            {b.turnsAge !== null ? (
+                              <p className="text-sm text-muted-foreground">
+                                {t('birthdays.dashboardTurnsAge').replace('{age}', String(b.turnsAge))}
+                              </p>
+                            ) : null}
+                          </>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">
+                            {format(getEcuadorDateForDisplay(b.nextBirthday), `'${t('birthdays.birthsOn')}' ${t('birthdays.dateLong')}`, { locale: getDateFnsLocale() })}
+                          </p>
+                        )}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
               </TooltipProvider>
             </div>
           ) : (
@@ -284,6 +333,7 @@ export default function BirthdaysPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t('birthdays.name')}</TableHead>
+                <TableHead>{t('birthdays.status')}</TableHead>
                 <TableHead>{t('birthdays.nextBirthday')}</TableHead>
                 <TableHead className="text-right">{t('birthdays.actions')}</TableHead>
               </TableRow>
@@ -311,7 +361,7 @@ export default function BirthdaysPage() {
                 {t('birthdays.noData')}
               </div>
             ) : (
-              birthdays.map((item) => (
+              visibleBirthdays.map((item) => (
                 <div key={item.id} className="flex items-center gap-3 rounded-lg border p-3">
                   <Avatar className="h-10 w-10 shrink-0">
                     <AvatarImage src={item.photoURL} data-ai-hint="person avatar" />
@@ -322,6 +372,11 @@ export default function BirthdaysPage() {
                     <p className="text-xs text-muted-foreground">
                       {format(getEcuadorDateForDisplay(item.nextBirthday), t("birthdays.dateLong"), { locale: getDateFnsLocale() })}
                     </p>
+                    {item.isMember ? (
+                      <Badge variant={memberStatusBadgeVariant[item.memberStatus ?? 'active']} className="mt-1">
+                        {t(`member.status.${item.memberStatus ?? 'active'}`)}
+                      </Badge>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">
                     {canWrite && (
@@ -365,6 +420,19 @@ export default function BirthdaysPage() {
               ))
             )}
           </div>
+
+          {!loading && hasMoreBirthdays ? (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <p className="text-xs text-muted-foreground">
+                {t('birthdays.showingCount')
+                  .replace('{shown}', String(visibleBirthdays.length))
+                  .replace('{total}', String(birthdays.length))}
+              </p>
+              <Button type="button" variant="outline" onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}>
+                {t('birthdays.loadMore')}
+              </Button>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
