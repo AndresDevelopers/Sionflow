@@ -14,6 +14,8 @@ onlyBuiltDependencies:
   - unrs-resolver
 overrides:
   postcss: '>=8.5.10'
+  # functions-framework/express pin 2.3.0; GHSA trailing-bytes DoS is fixed in 2.4.0.
+  body-parser: ^2.4.0
   # firebase-admin@14 → jwks-rsa@4 does require('jose') but jose@6 is ESM-only.
   # Pin only jwks-rsa's jose to dual CJS/ESM 4.15.9 (importJWK/exportSPKI identical).
   # Remove when auth0/node-jwks-rsa#508 ships. See firebase-admin-node#3181.

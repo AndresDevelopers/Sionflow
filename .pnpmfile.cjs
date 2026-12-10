@@ -92,24 +92,35 @@ function readPackage(pkg, context) {
     }
   }
 
-  // ── fast-uri (host confusion via backslash authority) ──────────
-  // ajv pulls fast-uri@3.1.3; GHSA-v2hh-gcrm-f6hx fixed in 3.1.4+
-  if (pkg.dependencies && pkg.dependencies['fast-uri']) {
-    const prev = pkg.dependencies['fast-uri'];
-    if (prev !== '^3.1.4' && prev !== '3.1.4') {
-      pkg.dependencies['fast-uri'] = '^3.1.4';
-      context.log(`[pnpmfile] ${pkg.name}: fast-uri ${prev} → ^3.1.4`);
+  // ── body-parser (DoS via trailing bytes after a compressed body) ─
+  // @google-cloud/functions-framework pins 2.3.0. Fixed in 2.4.0.
+  if (pkg.dependencies && pkg.dependencies['body-parser']) {
+    const prev = pkg.dependencies['body-parser'];
+    if (prev !== '^2.4.0' && prev !== '2.4.0') {
+      pkg.dependencies['body-parser'] = '^2.4.0';
+      context.log(`[pnpmfile] ${pkg.name}: body-parser ${prev} → ^2.4.0`);
     }
   }
 
-  // ── fast-xml-parser (DOCTYPE entity expansion limit reset) ─────
-  // @google-cloud/storage pins 5.10.0; GHSA-8r6m-32jq-jx6q fixed in 5.10.1+
+  // ── fast-uri (host confusion / SSRF in 3.1.x) ─────────────────
+  // Stay on 3.1.9. fast-uri@4 is a new major and ajv still expects 3.x.
+  // 3.1.4 is not enough: later 3.1 advisories are fixed in 3.1.7+.
+  if (pkg.dependencies && pkg.dependencies['fast-uri']) {
+    const prev = pkg.dependencies['fast-uri'];
+    if (prev !== '^3.1.9' && prev !== '3.1.9') {
+      pkg.dependencies['fast-uri'] = '^3.1.9';
+      context.log(`[pnpmfile] ${pkg.name}: fast-uri ${prev} → ^3.1.9`);
+    }
+  }
+
+  // ── fast-xml-parser (XMLValidator ReDoS) ───────────────────────
+  // @google-cloud/storage pins 5.10.0. GHSA-7cfw-w2rf-f3jc needs 5.12.1+.
   if (pkg.dependencies && pkg.dependencies['fast-xml-parser']) {
     const prev = pkg.dependencies['fast-xml-parser'];
-    if (prev !== '^5.10.1' && prev !== '5.10.1') {
-      pkg.dependencies['fast-xml-parser'] = '^5.10.1';
+    if (prev !== '^5.12.1' && prev !== '5.12.1') {
+      pkg.dependencies['fast-xml-parser'] = '^5.12.1';
       context.log(
-        `[pnpmfile] ${pkg.name}: fast-xml-parser ${prev} → ^5.10.1`
+        `[pnpmfile] ${pkg.name}: fast-xml-parser ${prev} → ^5.12.1`
       );
     }
   }

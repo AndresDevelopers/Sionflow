@@ -28,22 +28,22 @@ function readPackage(pkg, context) {
     pinUuid(pkg, context);
   }
 
-  // fast-uri host confusion (GHSA-v2hh-gcrm-f6hx) — fixed in 3.1.4+
+  // fast-uri: stay on 3.1.9 (not v4). Advisories after 3.1.4 need 3.1.7+.
   if (pkg.dependencies && pkg.dependencies['fast-uri']) {
     const prev = pkg.dependencies['fast-uri'];
-    if (prev !== '^3.1.4' && prev !== '3.1.4') {
-      pkg.dependencies['fast-uri'] = '^3.1.4';
-      context.log(`[pnpmfile] ${pkg.name}: fast-uri ${prev} → ^3.1.4`);
+    if (prev !== '^3.1.9' && prev !== '3.1.9') {
+      pkg.dependencies['fast-uri'] = '^3.1.9';
+      context.log(`[pnpmfile] ${pkg.name}: fast-uri ${prev} → ^3.1.9`);
     }
   }
 
-  // fast-xml-parser DOCTYPE entity expansion (GHSA-8r6m-32jq-jx6q) — fixed in 5.10.1+
+  // fast-xml-parser: GHSA-7cfw-w2rf-f3jc needs 5.12.1+.
   if (pkg.dependencies && pkg.dependencies['fast-xml-parser']) {
     const prev = pkg.dependencies['fast-xml-parser'];
-    if (prev !== '^5.10.1' && prev !== '5.10.1') {
-      pkg.dependencies['fast-xml-parser'] = '^5.10.1';
+    if (prev !== '^5.12.1' && prev !== '5.12.1') {
+      pkg.dependencies['fast-xml-parser'] = '^5.12.1';
       context.log(
-        `[pnpmfile] ${pkg.name}: fast-xml-parser ${prev} → ^5.10.1`
+        `[pnpmfile] ${pkg.name}: fast-xml-parser ${prev} → ^5.12.1`
       );
     }
   }
