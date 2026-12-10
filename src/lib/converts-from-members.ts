@@ -5,7 +5,6 @@
 
 import { Timestamp } from 'firebase/firestore';
 import type { Convert, Member } from '@/lib/types';
-import { normalizeMemberStatus } from '@/lib/members-data';
 import { safeGetDate } from '@/lib/date-utils';
 
 export const RECENT_CONVERT_MONTHS = 24;
@@ -39,14 +38,16 @@ export function getRecentConvertCutoff(now = new Date()): Date {
 
 /**
  * ¿El miembro es converso reciente por su fecha de bautismo?
- * (no fallecido, con baptismDate dentro de los últimos 24 meses)
+ * (baptismDate dentro de los últimos 24 meses, sin importar el estado:
+ * un converso fallecido sigue siendo converso reciente durante toda su
+ * ventana y solo se indica como fallecido. Quien necesite solo vivos
+ * filtra el estado antes de llamar.)
  */
 export function isRecentConvertMember(
   member: Pick<Member, 'baptismDate' | 'status'> | null | undefined,
   now = new Date()
 ): boolean {
   if (!member) return false;
-  if (normalizeMemberStatus(member.status) === 'deceased') return false;
   const baptismDate = getMemberBaptismDate(member);
   if (!baptismDate) return false;
   return baptismDate > getRecentConvertCutoff(now);

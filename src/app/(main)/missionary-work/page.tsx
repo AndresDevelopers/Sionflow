@@ -212,7 +212,10 @@ async function getNewConvertsWithoutFriends(barrioOrg?: string): Promise<Convert
       status: normalizeMemberStatus(data.status),
     } as Member;
   });
-  return membersToRecentConverts(members);
+  // La obra misional (asignar amigos / vincular investigadores) es solo para
+  // conversos vivos; el fallecido conserva su condición de converso reciente
+  // en la página de Conversos, solo indicado como fallecido.
+  return membersToRecentConverts(members.filter((m) => m.status !== 'deceased'));
 }
 
 // --- Components ---

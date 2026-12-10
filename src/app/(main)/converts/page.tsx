@@ -99,10 +99,13 @@ function ConvertAvatar({
 // Convert info collection for additional data
 const convertInfoCollection = (convertId: string) => doc(firestore, 'c_conversos_info', convertId);
 
-type ConvertAlertStatus = 'inactive' | 'less_active' | null;
+type ConvertAlertStatus = 'deceased' | 'inactive' | 'less_active' | null;
 
 const getConvertAlertStatus = (convert: ConvertWithInfo): ConvertAlertStatus => {
   const memberStatus = convert.memberData?.status;
+  // Un converso fallecido conserva su condición de converso reciente durante
+  // toda la ventana de 24 meses: solo se indica como fallecido.
+  if (memberStatus === 'deceased') return 'deceased';
   if (memberStatus === 'inactive') return 'inactive';
   if (memberStatus === 'less_active') return 'less_active';
   return null;
@@ -147,9 +150,10 @@ async function getConvertsWithInfo(barrioOrg: string): Promise<ConvertWithInfo[]
         photoURL,
         status: normalizeMemberStatus(memberData.status as string | undefined),
       } as Member;
-    })
-    .filter((m) => m.status !== 'deceased');
+    });
 
+  // Sin filtro de fallecidos: conservan su condición de converso reciente
+  // dentro de la ventana de 24 meses y solo se indican como fallecidos.
   const uniqueConverts = membersToRecentConverts(members);
 
   const friendships = friendshipsSnapshot.docs.map(
@@ -604,31 +608,38 @@ export default function ConvertsPage() {
               const hasTeachers = teachers.length > 0;
               const ordinances = item.memberData?.ordinances || [];
               const statusBadge =
-                convertAlertStatus === 'inactive'
+                convertAlertStatus === 'deceased'
                   ? {
-                      label: t('converts.alertInactiveTitle'),
-                      className: 'border-red-500/60 text-red-600 dark:text-red-400',
+                      label: t('member.status.deceased'),
+                      className: 'border-muted-foreground/40 text-muted-foreground bg-muted/50',
                     }
-                  : convertAlertStatus === 'less_active'
+                  : convertAlertStatus === 'inactive'
                     ? {
-                        label: t('converts.alertLessActiveTitle'),
-                        className: 'border-yellow-400/60 text-yellow-700 dark:text-yellow-400',
+                        label: t('converts.alertInactiveTitle'),
+                        className: 'border-red-500/60 text-red-600 dark:text-red-400',
                       }
-                    : {
-                        label: t('converts.badge.statusActive'),
-                        className: 'border-green-500/50 text-green-700 dark:text-green-400',
-                      };
+                    : convertAlertStatus === 'less_active'
+                      ? {
+                          label: t('converts.alertLessActiveTitle'),
+                          className: 'border-yellow-400/60 text-yellow-700 dark:text-yellow-400',
+                        }
+                      : {
+                          label: t('converts.badge.statusActive'),
+                          className: 'border-green-500/50 text-green-700 dark:text-green-400',
+                        };
               const badgeClass = 'text-[10px] px-1.5 py-0 h-5 font-normal';
 
               return (
                 <div
                   key={item.id}
                   className={`flex items-start gap-3 rounded-lg border p-3 sm:p-4 ${
-                    convertAlertStatus === 'inactive'
-                      ? 'border-red-500/30 bg-red-500/[0.03]'
-                      : convertAlertStatus === 'less_active'
-                        ? 'border-yellow-400/30 bg-yellow-400/[0.03]'
-                        : ''
+                    convertAlertStatus === 'deceased'
+                      ? 'bg-muted/40 text-muted-foreground'
+                      : convertAlertStatus === 'inactive'
+                        ? 'border-red-500/30 bg-red-500/[0.03]'
+                        : convertAlertStatus === 'less_active'
+                          ? 'border-yellow-400/30 bg-yellow-400/[0.03]'
+                          : ''
                   }`}
                 >
                   <div className="relative shrink-0 mt-0.5">
@@ -637,7 +648,7 @@ export default function ConvertsPage() {
                       name={item.name}
                       size={48}
                     />
-                    {convertAlertStatus && (
+                    {convertAlertStatus && convertAlertStatus !== 'deceased' && (
                       <span
                         aria-label={
                           convertAlertStatus === 'inactive'

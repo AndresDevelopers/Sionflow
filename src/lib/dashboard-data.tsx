@@ -124,8 +124,10 @@ export async function getDashboardData(barrioOrg: string) {
     const members = membersSnapshot.docs.map(doc => mapMember(doc.id, doc.data()));
     const membersAlive = members.filter(m => m.status !== 'deceased');
 
-    // 1. Conversos recientes = solo miembros con baptismDate en los últimos 24 meses
-    const convertsCount = membersToRecentConverts(membersAlive).length;
+    // 1. Conversos recientes = miembros con baptismDate en los últimos 24 meses
+    // (incluye conversos fallecidos, que conservan su condición durante la ventana;
+    //  los pendientes del consejo más abajo siguen siendo solo de vivos)
+    const convertsCount = membersToRecentConverts(members).length;
 
     // 2. Future members from same members array
     const futureMembersCount = deriveFutureMembers(members).length;
