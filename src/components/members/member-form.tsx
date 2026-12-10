@@ -52,8 +52,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/auth-context';
 import { useI18n } from '@/contexts/i18n-context';
-import type { Member, MemberStatus, Ordinance, FamilySearchTreeStatus } from '@/lib/types';
-import { OrdinanceLabels } from '@/lib/types';
+import type { Member, MemberStatus, Ordinance, TempleOrdinance, FamilySearchTreeStatus } from '@/lib/types';
+import { OrdinanceLabels, TempleOrdinanceLabels } from '@/lib/types';
 import { createMember, updateMember, uploadMemberPhoto, uploadBaptismPhotos, getMembersForSelector, searchMembersByName, getMemberById } from '@/lib/members-data';
 import { syncMinisteringAssignments } from '@/lib/ministering-sync';
 import { createNotificationsForAll } from '@/lib/notification-helpers';
@@ -84,8 +84,10 @@ const createMemberFormSchema = (t: (key: string) => string) =>
     status: z.enum(['active', 'less_active', 'inactive', 'deceased'] as const),
     photoURL: z.string().nullable().optional(),
     baptismPhotos: z.array(z.string()).optional(),
-    ordinances: z.array(z.enum(['baptism', 'confirmation', 'elder_ordination', 'endowment', 'sealed_spouse', 'sealed_to_father', 'sealed_to_mother', 'high_priest_ordination', 'aronico_ordination'] as const)).optional(),
-    templeOrdinances: z.array(z.enum(['baptism', 'confirmation', 'initiatory', 'endowment', 'sealed_to_father', 'sealed_to_mother', 'sealed_to_spouse'] as const)).optional(),
+    // El campo de ordenanzas se comparte con la vista de fallecidos (obra vicaria),
+    // por eso acepta valores de ambos conjuntos; al guardar se separan por estado.
+    ordinances: z.array(z.enum(['baptism', 'confirmation', 'elder_ordination', 'endowment', 'sealed_spouse', 'sealed_to_father', 'sealed_to_mother', 'high_priest_ordination', 'aronico_ordination', 'initiatory', 'sealed_to_spouse'] as const)).optional(),
+    templeOrdinances: z.array(z.enum(['baptism', 'confirmation', 'initiatory', 'endowment', 'sealed_to_father', 'sealed_to_mother', 'sealed_to_spouse', 'sealed_spouse', 'elder_ordination', 'high_priest_ordination', 'aronico_ordination'] as const)).optional(),
     ministeringTeachers: z.array(z.string()).optional(),
     isUrgent: z.boolean().optional(),
     isInCouncil: z.boolean().optional(),
@@ -134,6 +136,23 @@ const normalizeMemberStatus = (status?: string | null): MemberStatus => {
 
   return 'active';
 };
+
+const LIVING_ORDINANCE_VALUES = Object.keys(OrdinanceLabels) as Ordinance[];
+const TEMPLE_ORDINANCE_VALUES = Object.keys(TempleOrdinanceLabels) as TempleOrdinance[];
+
+const isLivingOrdinance = (value: string): value is Ordinance =>
+  (LIVING_ORDINANCE_VALUES as string[]).includes(value);
+
+const isTempleOrdinance = (value: string): value is TempleOrdinance =>
+  (TEMPLE_ORDINANCE_VALUES as string[]).includes(value);
+
+/** Ordenanzas del miembro vivo: descarta valores de obra vicaria. */
+const filterLivingOrdinances = (values?: readonly string[]): Ordinance[] =>
+  (values || []).filter(isLivingOrdinance);
+
+/** Ordenanzas del templo: descarta valores que no pertenecen a obra vicaria. */
+const filterTempleOrdinances = (values?: readonly string[]): TempleOrdinance[] =>
+  (values || []).filter(isTempleOrdinance);
 
 function formatDateForDisplay(date: Date | undefined): string {
   if (!date || isNaN(date.getTime())) {
@@ -1014,8 +1033,9 @@ export function MemberForm({ member, onClose }: MemberFormProps) {
           : null,
         photoURL: photoURL as any,
         baptismPhotos: baptismPhotoURLs,
-        ordinances: values.status === 'deceased' ? [] : (values.ordinances || []),
-        templeOrdinances: values.status === 'deceased' ? (values.ordinances || []) : [],
+        ordinances: values.status === 'deceased' ? [] : filterLivingOrdinances(values.ordinances),
+        templeOrdinances:
+          values.status === 'deceased' ? filterTempleOrdinances(values.ordinances) : [],
         ministeringTeachers: values.ministeringTeachers || [],
         hasTempleRecommend: values.hasTempleRecommend === true,
         templeRecommendIssueDate: values.templeRecommendIssueDate
@@ -1083,8 +1103,9 @@ export function MemberForm({ member, onClose }: MemberFormProps) {
             : null,
           photoURL: photoURL as any,
           baptismPhotos: baptismPhotoURLs,
-          ordinances: values.status === 'deceased' ? [] : (values.ordinances || []),
-          templeOrdinances: values.status === 'deceased' ? (values.ordinances || []) : [],
+          ordinances: values.status === 'deceased' ? [] : filterLivingOrdinances(values.ordinances),
+          templeOrdinances:
+            values.status === 'deceased' ? filterTempleOrdinances(values.ordinances) : [],
           ministeringTeachers: values.ministeringTeachers || [],
           isUrgent: values.isUrgent || false,
           isInCouncil: values.isInCouncil || false,
@@ -1181,8 +1202,9 @@ export function MemberForm({ member, onClose }: MemberFormProps) {
             ? Timestamp.fromDate(values.deathDate)
             : undefined,
           baptismPhotos: baptismPhotoURLs,
-          ordinances: values.status === 'deceased' ? [] : (values.ordinances || []),
-          templeOrdinances: values.status === 'deceased' ? (values.ordinances || []) : [],
+          ordinances: values.status === 'deceased' ? [] : filterLivingOrdinances(values.ordinances),
+          templeOrdinances:
+            values.status === 'deceased' ? filterTempleOrdinances(values.ordinances) : [],
           ministeringTeachers: values.ministeringTeachers || [],
           isUrgent: values.isUrgent || false,
           isInCouncil: values.isInCouncil || false,
