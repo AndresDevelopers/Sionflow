@@ -1,7 +1,7 @@
 
 "use client";
 
-import { createContext, useContext, useState, ReactNode, useCallback, useEffect } from "react";
+import { createContext, useContext, useState, ReactNode, useCallback, useEffect, useMemo } from "react";
 import enTranslations from '@/locales/en.json';
 import esTranslations from '@/locales/es.json';
 import { setDateFnsLocale } from '@/lib/i18n-date';
@@ -45,11 +45,11 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
     });
   }, []);
 
-  const setLanguage = (lang: Language) => {
+  const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem("language", lang);
     setDateFnsLocale(lang);
-  };
+  }, []);
 
   const t = useCallback(
     (key: string, params?: Record<string, string | number>): string => {
@@ -77,8 +77,13 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
   );
 
 
+  const value = useMemo(
+    () => ({ language, setLanguage, t }),
+    [language, setLanguage, t]
+  );
+
   return (
-    <I18nContext.Provider value={{ language, setLanguage, t }}>
+    <I18nContext.Provider value={value}>
       {children}
     </I18nContext.Provider>
   );

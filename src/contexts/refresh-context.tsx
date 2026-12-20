@@ -470,10 +470,12 @@ export function useOnManualRefresh(handler: RefreshHandler) {
     handlerRef.current = handler;
   }, [handler]);
 
+  const registerRefreshHandler = refresh?.registerRefreshHandler;
+
   useEffect(() => {
-    if (!refresh) return;
-    return refresh.registerRefreshHandler(() => handlerRef.current());
-  }, [refresh]);
+    if (!registerRefreshHandler) return;
+    return registerRefreshHandler(() => handlerRef.current());
+  }, [registerRefreshHandler]);
 }
 
 /**

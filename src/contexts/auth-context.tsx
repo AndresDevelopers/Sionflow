@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef, useMemo } from "react";
 import { onAuthStateChanged, onIdTokenChanged, type User as FirebaseUser } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth } from "@/lib/firebase";
@@ -207,9 +207,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setThemeRef.current(theme);
 
       if (data.photoURL !== undefined) {
-        setUser((prev) =>
-          prev ? { ...prev, photoURL: data.photoURL ?? prev.photoURL } : prev
-        );
+        setUser((prev) => {
+          if (!prev) return prev;
+          const nextPhotoURL = data.photoURL ?? prev.photoURL;
+          return prev.photoURL === nextPhotoURL
+            ? prev
+            : { ...prev, photoURL: nextPhotoURL };
+        });
       }
 
       if (options?.persistUid) {
@@ -586,22 +590,40 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => window.removeEventListener('sionflow:intent-sign-out', onSignOut);
   }, []);
 
-  const value = {
-    user,
-    loading,
-    profileLoaded,
-    firebaseUser,
-    userRole,
-    userPermission,
-    mainPage,
-    visiblePages,
-    userTheme,
-    barrio,
-    organizacion,
-    barrioOrg,
-    isAppAdmin,
-    refreshAuth,
-  };
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      profileLoaded,
+      firebaseUser,
+      userRole,
+      userPermission,
+      mainPage,
+      visiblePages,
+      userTheme,
+      barrio,
+      organizacion,
+      barrioOrg,
+      isAppAdmin,
+      refreshAuth,
+    }),
+    [
+      user,
+      loading,
+      profileLoaded,
+      firebaseUser,
+      userRole,
+      userPermission,
+      mainPage,
+      visiblePages,
+      userTheme,
+      barrio,
+      organizacion,
+      barrioOrg,
+      isAppAdmin,
+      refreshAuth,
+    ]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
