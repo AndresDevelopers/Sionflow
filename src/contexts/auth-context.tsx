@@ -140,6 +140,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const { setTheme } = useTheme();
+  // next-themes may expose a new setTheme function identity as its context updates.
+  // Keep applyProfile stable so auth listeners and initial cache hydration are not
+  // torn down and recreated on every theme-context render.
+  const setThemeRef = useRef(setTheme);
+  useEffect(() => {
+    setThemeRef.current = setTheme;
+  }, [setTheme]);
   const profileAppliedFromCache = useRef(false);
   /** Sticky offline session: never wipe UI when auth flickers to null without network */
   const stickyUserRef = useRef<User | null>(null);
@@ -197,7 +204,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setBarrioOrg(nextBarrioOrg);
       setIsAppAdmin(nextIsAppAdmin);
       setUserTheme(theme);
-      setTheme(theme);
+      setThemeRef.current(theme);
 
       if (data.photoURL !== undefined) {
         setUser((prev) =>
@@ -225,7 +232,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         });
       }
     },
-    [setTheme]
+    []
   );
 
   /**
