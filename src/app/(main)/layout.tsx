@@ -106,12 +106,16 @@ function PrivateRoute({ children }: { children: ReactNode }) {
       const savedMainPage =
         mainPage === '/future-members' ? '/missionary-work' : mainPage || '/';
 
-      if (effectiveVisiblePages.length === 0) {
-        router.replace('/members');
-      } else if (!effectiveVisiblePages.includes(savedMainPage) && savedMainPage !== '/') {
-        router.replace(effectiveVisiblePages[0]);
-      } else {
-        router.replace(savedMainPage === '/' ? savedMainPage : savedMainPage);
+      const targetPage =
+        effectiveVisiblePages.length === 0
+          ? '/members'
+          : !effectiveVisiblePages.includes(savedMainPage) && savedMainPage !== '/'
+            ? effectiveVisiblePages[0]
+            : savedMainPage;
+
+      // Avoid a redundant navigation to the route that is already mounted.
+      if (targetPage !== window.location.pathname) {
+        router.replace(targetPage);
       }
     }
   }, [loading, user, profileLoaded, isRestricted, isAppAdmin, router, mainPage, visiblePages]);
