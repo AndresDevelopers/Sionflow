@@ -83,7 +83,11 @@ function LoginForm() {
   const { t } = useI18n();
   /** Prevent race: onAuthStateChanged and onSubmit both try to navigate. */
   const navigatingRef = useRef(false);
-  const [restoringSession, setRestoringSession] = useState(() => !!auth);
+  // Must start true on both server and client: `auth` is undefined during SSR,
+  // so deriving this from `!!auth` rendered the form on the server but the
+  // restoring placeholder during hydration, causing the mismatch. The effect
+  // below flips it to false once the initial auth state resolves.
+  const [restoringSession, setRestoringSession] = useState(true);
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
