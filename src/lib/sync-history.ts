@@ -29,6 +29,14 @@ let cachedRaw: string | null = null;
 let cachedScope: string | null = null;
 const listeners = new Set<Listener>();
 
+/**
+ * Referencia estable para ámbitos sin historial (SSR o barrioOrg todavía vacío).
+ * useSyncExternalStore exige que getSnapshot devuelva la misma referencia cuando
+ * no hay cambios: devolver un `[]` nuevo cada llamada provoca un bucle infinito
+ * de renders (React error #185) durante el arranque de sesión.
+ */
+const EMPTY_ENTRIES: SyncHistoryEntry[] = [];
+
 function historyStorageKey(barrioOrg: string) {
   const prefix =
     typeof window !== 'undefined' ? getAppStoragePrefix() : 'sionflow';
@@ -74,7 +82,7 @@ function emit(entries: SyncHistoryEntry[]) {
 export function readSyncHistory(
   barrioOrg: string | null | undefined
 ): SyncHistoryEntry[] {
-  if (!barrioOrg || typeof window === 'undefined') return [];
+  if (!barrioOrg || typeof window === 'undefined') return EMPTY_ENTRIES;
   try {
     const raw = localStorage.getItem(historyStorageKey(barrioOrg));
     if (raw === cachedRaw && barrioOrg === cachedScope) return cachedEntries;
@@ -83,7 +91,7 @@ export function readSyncHistory(
     cachedEntries = parseSyncHistory(raw);
     return cachedEntries;
   } catch {
-    return [];
+    return EMPTY_ENTRIES;
   }
 }
 

@@ -7,12 +7,13 @@
       "changes": {
         "es": {
           "fixed": [
-            "Hemos corregido un problema en la sección de Inicio de sesión.",
-            "Hemos corregido un problema en la aplicación."
+            "Hemos corregido un problema en la aplicación.",
+            "Hemos corregido un problema en la sección de Inicio de sesión."
           ]
         },
         "en": {
           "fixed": [
+            "We fixed use stable reference for empty entries to prevent infinite renders.",
             "We fixed ensure consistent initial state for session restoration.",
             "We fixed keep refresh handler subscription stable.",
             "We fixed memoize language context value.",
